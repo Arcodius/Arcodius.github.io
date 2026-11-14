@@ -120,6 +120,27 @@ The renderer reads the SDF through a 3D texture and uses it in four ways:
 
 ![Smoke flowing around a solid sphere](/images/projects/mini-fluid/solid-sphere.png)
 
+## Troubleshooting
+
+Current simulation has some artifacts on shadow edges:
+
+![Shadow artifacts](/images/projects/mini-fluid/artifact.png)
+
+The jagged edge stays fixed in world space as the camera moves, so the problem is in the lighting data, not in screen-space sampling. Sun visibility for the smoke is precomputed into a light volume with one texel per simulation cell. Each texel traced a single ray from its cell center toward the sun. If the ray hit the sphere, the texel stored a large "opaque" optical depth (τ = 30); otherwise it stored the smoke's optical depth. Two things combine to cause the staircase. 
+
+- First, a yes/no test at cell centers turns the smooth cylinder of shadow behind the sphere into a set of voxels. 
+- Second, the ray marcher filters that optical depth trilinearly and then computes exp(-τ). Blending 30 with a value near zero gives a curve that falls off a cliff: a shadowed neighbor needs only about 2% of the interpolation weight to push transmittance below 0.5. So the filtered edge doesn't blur the voxel staircase; it puts it on display. The floor shadow didn't have this problem, because it traces the sphere per pixel.
+
+The fix keeps the solid out of the optical depth and stores it as its own visibility in [0, 1]. The light volume became a float4 holding smoke depth toward the sun and the sky, plus solid visibility toward the sun and the sky. The visibility is also made continuous. The shadow ray doesn't stop when it reaches the surface: it keeps sphere-tracing through the solid and records the minimum signed distance along the way. A ramp one cell wide then maps that distance to visibility:
+
+```cpp
+visibility = saturate(0.5f + minSignedDistance / cellSize);
+```
+
+A texel now encodes where the silhouette falls inside its cell, not just whether its center is shadowed. Linear filtering of a value in [0, 1] then reconstructs a smooth edge that sits between voxel centers. The renderer multiplies the smoke transmittance by this visibility. The floor uses the same function per pixel, so both shadows have the same softness. The cost is two extra short SDF traces per voxel per frame, and twice the memory for the light volume. Now we can render smooth shadows on the smoke.
+
+![Fixed version](/images/projects/mini-fluid/artifact-fixed.png)
+
 ## Current Limitations
 
 - The solid is **static**, and only a sphere is supported so far.
