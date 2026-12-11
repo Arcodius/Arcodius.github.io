@@ -1,0 +1,22 @@
+---
+import { getCollection } from 'astro:content';
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import { getProjectTimestamp } from '../../../utils/projects';
+
+const projects = (await getCollection('projects')).sort(
+  (a, b) => getProjectTimestamp(b.data) - getProjectTimestamp(a.data),
+);
+---
+
+<BaseLayout title="Live Demo" description="Realtime fluid simulation.">
+  <canvas id="fluid">
+
+  </canvas>
+  <pre id="log">
+
+  </pre>
+  <script>
+    import { start } from '../../../lib/minifluid/main.js';
+    start();
+  </script>
+</BaseLayout>
